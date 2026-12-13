@@ -39,6 +39,25 @@ export async function getBookedTimes(date: string): Promise<string[]> {
   return data.map((row) => String(row.slot_time).slice(0, 5));
 }
 
+/** Booked times for every date in [from, to], in one query. Returns no patient data. */
+export async function getBookedTimesInRange(from: string, to: string): Promise<Map<string, string[]>> {
+  const { data, error } = await db()
+    .from("appointments")
+    .select("slot_date, slot_time")
+    .gte("slot_date", from)
+    .lte("slot_date", to)
+    .eq("status", "booked")
+    .limit(5000);
+  if (error) throw new Error(`Could not load booked slots (${error.code})`);
+  const byDate = new Map<string, string[]>();
+  for (const row of data) {
+    const list = byDate.get(row.slot_date) ?? [];
+    list.push(String(row.slot_time).slice(0, 5));
+    byDate.set(row.slot_date, list);
+  }
+  return byDate;
+}
+
 export type CreateResult =
   | { ok: true; id: string }
   | { ok: false; reason: "slot_taken" | "invalid" | "error" };

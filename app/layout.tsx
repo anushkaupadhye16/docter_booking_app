@@ -8,13 +8,14 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Book an appointment",
+  title: "Book a visit · City Clinic",
   description: "Book a 15-minute clinic appointment from your phone.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover", // lets the pinned button respect the iPhone home bar
   themeColor: "#1d4ed8",
 };
 

@@ -1,12 +1,14 @@
 // Clinic settings and date/time helpers.
 // Dates are "YYYY-MM-DD" and times are "HH:MM", both in the clinic's local time.
 
+export const CLINIC_NAME = "City Clinic";
 export const CLINIC_TIME_ZONE = "Asia/Kolkata";
 export const FIRST_SLOT = "09:00";
 export const LAST_SLOT = "16:45"; // last slot ends at 17:00
 export const SLOT_MINUTES = 15;
 export const CLOSED_WEEKDAYS = [0]; // 0 = Sunday
 export const BOOKING_WINDOW_DAYS = 30;
+export const DAY_STRIP_LENGTH = 14; // open days shown as quick-pick buttons
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
@@ -127,4 +129,42 @@ export function formatTime(time: string): string {
   const suffix = h24 < 12 ? "AM" : "PM";
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return `${h12}:${m} ${suffix}`;
+}
+
+/** The next `count` open days starting today (skips closed days, stays within the booking window). */
+export function upcomingOpenDays(today: string, count = DAY_STRIP_LENGTH): string[] {
+  const days: string[] = [];
+  const last = lastBookableDate(today);
+  for (let d = today; d <= last && days.length < count; d = addDays(d, 1)) {
+    if (!isClosedDay(d)) days.push(d);
+  }
+  return days;
+}
+
+/** { weekday: "Mon", day: "14", month: "Dec" } */
+export function dayParts(date: string): { weekday: string; day: string; month: string } {
+  const d = toUtcDate(date);
+  const fmt = (o: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", ...o }).format(d);
+  return { weekday: fmt({ weekday: "short" }), day: fmt({ day: "numeric" }), month: fmt({ month: "short" }) };
+}
+
+/** "Monday, 14 December" (no year) */
+export function formatDateShort(date: string): string {
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(toUtcDate(date));
+}
+
+export function isMorning(time: string): boolean {
+  return timeToMinutes(time) < 12 * 60;
+}
+
+/** "Sat, 26 Dec" */
+export function formatDateCompact(date: string): string {
+  const { weekday, day, month } = dayParts(date);
+  return `${weekday}, ${day} ${month}`;
 }

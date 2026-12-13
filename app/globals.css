@@ -10,8 +10,8 @@ html {
 }
 
 body {
-  background: #ffffff;
-  color: #0f172a; /* slate-900 on white: very high contrast */
+  background: #f1f5f9; /* slate-100: soft background so white cards stand out */
+  color: #0f172a; /* slate-900: very high contrast */
   font-family: var(--font-sans);
   font-size: 1.125rem; /* 18px */
   line-height: 1.5;
