@@ -37,3 +37,6 @@
 ### 5. Trade-offs before technical choices
 - Before committing to a technical choice (library, schema design, auth method, hosting setting, etc.), state the trade-off in one line.
 - Format: `Choice: X. Trade-off: gain A, cost B.`
+
+## Next.js docs
+@AGENTS.md

@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Mobile first: large, high-contrast base text (CLAUDE.md rule 2). */
+html {
+  font-size: 100%; /* respect the phone's text-size setting */
+}
+
+body {
+  background: #ffffff;
+  color: #0f172a; /* slate-900 on white: very high contrast */
+  font-family: var(--font-sans);
+  font-size: 1.125rem; /* 18px */
+  line-height: 1.5;
+}
+
+/* Keep native date pickers readable. */
+input[type="date"] {
+  font-size: 1.125rem;
+}
