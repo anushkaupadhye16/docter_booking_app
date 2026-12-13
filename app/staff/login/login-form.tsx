@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useSearchParams } from "next/navigation";
 import { signIn, type SignInState } from "../actions";
 
 const initialState: SignInState = { attempt: 0 };
@@ -10,9 +11,11 @@ const inputClass =
 
 export function LoginForm() {
   const [state, formAction, pending] = useActionState(signIn, initialState);
+  const next = useSearchParams().get("next") ?? ""; // checked again on the server
 
   return (
     <form key={state.attempt} action={formAction} className="flex flex-col gap-5">
+      <input type="hidden" name="next" value={next} />
       <label className="flex flex-col gap-2">
         <span className="text-lg font-semibold">Email</span>
         <input

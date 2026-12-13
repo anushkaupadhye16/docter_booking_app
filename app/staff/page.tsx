@@ -2,16 +2,29 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { io } from "next/cache";
-import { clinicNow, formatDateShort, formatTime, isValidDate } from "@/lib/clinic";
+import Link from "next/link";
+import {
+  addDays,
+  clinicNow,
+  formatDateShort,
+  formatTime,
+  isClosedDay,
+  isStaffViewableDate,
+  nextOpenDay,
+  previousOpenDay,
+  STAFF_DAYS_AHEAD,
+  STAFF_DAYS_BACK,
+} from "@/lib/clinic";
 import { getQueue, nextUp, type QueueEntry, type QueueStatus } from "@/lib/queue";
 import { getStaffSession } from "@/lib/supabase-staff";
 import { Card, Skeleton } from "../ui/chrome";
+import { ChevronIcon } from "../ui/icons";
 import { setQueueStatus, signOut } from "./actions";
 import { ActionButton, AutoRefresh } from "./queue-client";
 import { StaffHeader } from "./staff-header";
 
 export const metadata: Metadata = {
-  title: "Today's queue · City Clinic",
+  title: "Queue · City Clinic",
   robots: { index: false, follow: false },
 };
 
@@ -59,7 +72,12 @@ const STATUS_BADGE: Record<QueueStatus, string> = {
 
 async function Queue({ searchParams }: { searchParams: PageProps<"/staff">["searchParams"] }) {
   const session = await getStaffSession();
-  if (session.state === "signed_out") redirect("/staff/login");
+  const params = await searchParams;
+  const requested = typeof params.date === "string" ? params.date : undefined;
+  if (session.state === "signed_out") {
+    // Come back to the same day after signing in.
+    redirect(requested ? `/staff/login?next=${encodeURIComponent(`/staff?date=${requested}`)}` : "/staff/login");
+  }
 
   if (session.state === "not_staff") {
     return (
@@ -83,16 +101,17 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/staff">["sear
   }
 
   await io();
-  const { date: realToday, minutes } = clinicNow(new Date());
-  // Development only: /staff?date=YYYY-MM-DD previews another day's queue. Ignored in production.
-  const params = await searchParams;
-  const preview =
-    process.env.NODE_ENV === "development" && typeof params.date === "string" && isValidDate(params.date)
-      ? params.date
-      : null;
-  const today = preview ?? realToday;
-  const queue = await getQueue(session.db, today);
-  const next = nextUp(queue);
+  const { date: today, minutes } = clinicNow(new Date());
+  // ?date=YYYY-MM-DD picks the day; anything invalid or out of range falls back to today.
+  const date = requested && isStaffViewableDate(requested, today) ? requested : today;
+  const isToday = date === today;
+  const queue = await getQueue(session.db, date);
+  const next = isToday ? nextUp(queue) : undefined;
+  const prev = previousOpenDay(date);
+  const following = nextOpenDay(date);
+  const canGoBack = prev >= addDays(today, -STAFF_DAYS_BACK);
+  const canGoForward = following <= addDays(today, STAFF_DAYS_AHEAD);
+  const [weekday, dayMonth] = formatDateShort(date).split(", "); // "Wednesday", "16 December"
   const count = (s: QueueStatus) => queue.filter((e) => e.status === s).length;
   const updatedAt = formatTime(`${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`);
 
@@ -101,20 +120,31 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/staff">["sear
       <StaffHeader showSignOut />
       <AutoRefresh />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 pt-5 pb-10">
-        {preview && (
-          <p className="rounded-xl bg-purple-100 px-4 py-2 text-base font-semibold text-purple-900">
-            Development preview: showing {formatDateShort(preview)}. Not available on the live site.
-          </p>
-        )}
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
-          <div>
-            <h1 className="text-3xl font-bold text-slate-900">{preview ? "Queue" : "Today\u2019s queue"}</h1>
-            <p className="text-lg text-slate-600">{formatDateShort(today)}</p>
+        <nav aria-label="Choose day" className="flex items-center gap-2">
+          <DayArrow date={canGoBack ? prev : null} direction="previous" />
+          <div className="flex min-w-0 flex-1 flex-col items-center text-center">
+            <h1 className="flex flex-col leading-tight text-slate-900">
+              <span className="text-lg font-semibold text-slate-600">{weekday}</span>
+              <span className="text-2xl font-bold">{dayMonth}</span>
+            </h1>
+            {isToday ? (
+              <span className="mt-1 rounded-full bg-green-100 px-3 py-0.5 text-base font-semibold text-green-900">
+                Today
+              </span>
+            ) : (
+              <Link
+                href="/staff"
+                className="mt-1 flex min-h-12 items-center rounded-xl px-3 text-lg font-semibold text-blue-800 underline underline-offset-4"
+              >
+                Back to today
+              </Link>
+            )}
           </div>
-          <p className="text-base text-slate-600" aria-live="polite">
-            Updated {updatedAt} · refreshes every 30 s
-          </p>
-        </div>
+          <DayArrow date={canGoForward ? following : null} direction="next" />
+        </nav>
+        <p className="-mt-2 text-center text-base text-slate-600" aria-live="polite">
+          {isToday ? "" : "View only · "}Updated {updatedAt} · auto-refreshes
+        </p>
 
         <dl className="grid grid-cols-4 gap-2">
           {(
@@ -133,7 +163,9 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/staff">["sear
         </dl>
 
         {queue.length === 0 ? (
-          <Card className="text-center text-lg text-slate-700">No bookings today.</Card>
+          <Card className="text-center text-lg text-slate-700">
+            {isClosedDay(date) ? "Closed on Sundays." : isToday ? "No bookings today." : "No bookings on this day."}
+          </Card>
         ) : (
           <>
             {next && (
@@ -154,7 +186,7 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/staff">["sear
               </h2>
               <ol className="flex flex-col gap-3">
                 {queue.map((entry) => (
-                  <QueueRow key={entry.id} entry={entry} isNext={entry.id === next?.id} />
+                  <QueueRow key={entry.id} entry={entry} isNext={entry.id === next?.id} canAct={isToday} />
                 ))}
               </ol>
             </section>
@@ -165,7 +197,29 @@ async function Queue({ searchParams }: { searchParams: PageProps<"/staff">["sear
   );
 }
 
-function QueueRow({ entry, isNext }: { entry: QueueEntry; isNext: boolean }) {
+function DayArrow({ date, direction }: { date: string | null; direction: "previous" | "next" }) {
+  const label = direction === "previous" ? "Previous day" : "Next day";
+  const icon = <ChevronIcon className={`size-7 ${direction === "previous" ? "rotate-180" : ""}`} />;
+  const base = "flex size-14 shrink-0 items-center justify-center rounded-2xl border-2";
+  if (!date) {
+    return (
+      <span aria-hidden className={`${base} border-slate-200 text-slate-300`}>
+        {icon}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={`/staff?date=${date}`}
+      aria-label={`${label}: ${formatDateShort(date)}`}
+      className={`${base} border-slate-300 bg-white text-slate-900 shadow-sm active:bg-slate-100`}
+    >
+      {icon}
+    </Link>
+  );
+}
+
+function QueueRow({ entry, isNext, canAct }: { entry: QueueEntry; isNext: boolean; canAct: boolean }) {
   const finished = entry.status === "seen" || entry.status === "no_show";
   return (
     <li
@@ -186,16 +240,18 @@ function QueueRow({ entry, isNext }: { entry: QueueEntry; isNext: boolean }) {
       </p>
       <p className="text-lg text-slate-600">{entry.phone}</p>
 
-      <div className="mt-3 flex gap-2">
-        {entry.status === "waiting" && (
-          <>
-            <StatusForm id={entry.id} status="arrived" label="Arrived" tone="primary" />
-            <StatusForm id={entry.id} status="no_show" label="No-show" tone="warn" />
-          </>
-        )}
-        {entry.status === "arrived" && <StatusForm id={entry.id} status="seen" label="Seen" tone="success" />}
-        {finished && <StatusForm id={entry.id} status="waiting" label="Undo" tone="plain" />}
-      </div>
+      {canAct && (
+        <div className="mt-3 flex gap-2">
+          {entry.status === "waiting" && (
+            <>
+              <StatusForm id={entry.id} status="arrived" label="Arrived" tone="primary" />
+              <StatusForm id={entry.id} status="no_show" label="No-show" tone="warn" />
+            </>
+          )}
+          {entry.status === "arrived" && <StatusForm id={entry.id} status="seen" label="Seen" tone="success" />}
+          {finished && <StatusForm id={entry.id} status="waiting" label="Undo" tone="plain" />}
+        </div>
+      )}
     </li>
   );
 }

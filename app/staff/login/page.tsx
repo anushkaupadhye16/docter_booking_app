@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Card } from "../../ui/chrome";
+import { Suspense } from "react";
+import { Card, Skeleton } from "../../ui/chrome";
 import { StaffHeader } from "../staff-header";
 import { LoginForm } from "./login-form";
 
@@ -18,7 +19,9 @@ export default function StaffLoginPage() {
           <p className="mt-1 text-lg text-slate-600">Sign in to see today&apos;s queue.</p>
         </div>
         <Card className="p-5">
-          <LoginForm />
+          <Suspense fallback={<Skeleton className="h-64" />}>
+            <LoginForm />
+          </Suspense>
         </Card>
       </main>
     </>

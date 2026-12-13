@@ -168,3 +168,31 @@ export function formatDateCompact(date: string): string {
   const { weekday, day, month } = dayParts(date);
   return `${weekday}, ${day} ${month}`;
 }
+
+/** How far back and ahead staff can look at the queue. */
+export const STAFF_DAYS_BACK = 30;
+export const STAFF_DAYS_AHEAD = BOOKING_WINDOW_DAYS;
+
+/** The open day before `date` (skips closed days). */
+export function previousOpenDay(date: string): string {
+  let d = addDays(date, -1);
+  while (isClosedDay(d)) d = addDays(d, -1);
+  return d;
+}
+
+/** The open day after `date` (skips closed days). */
+export function nextOpenDay(date: string): string {
+  let d = addDays(date, 1);
+  while (isClosedDay(d)) d = addDays(d, 1);
+  return d;
+}
+
+/** Can staff view this date? Valid, an open day, and within the staff window. */
+export function isStaffViewableDate(date: string, today: string): boolean {
+  return (
+    isValidDate(date) &&
+    !isClosedDay(date) &&
+    date >= addDays(today, -STAFF_DAYS_BACK) &&
+    date <= addDays(today, STAFF_DAYS_AHEAD)
+  );
+}
